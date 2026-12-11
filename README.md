@@ -1,6 +1,6 @@
 # ClimateTraceKMP
 
-![kotlin-version](https://img.shields.io/badge/kotlin-2.4.10-blue?logo=kotlin)
+![kotlin-version](https://img.shields.io/badge/kotlin-2.5.0-blue?logo=kotlin)
 
 Kotlin/Compose Multiplatform project to show climate related emission data from https://climatetrace.org/data.
 
