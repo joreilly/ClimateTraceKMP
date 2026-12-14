@@ -40,7 +40,8 @@ tasks.shadowJar {
 }
 
 jib {
-    from.image = "docker.io/library/eclipse-temurin:21"
+    // Must be at least composeApp's jvmToolchain version, or the server fails to start
+    from.image = "docker.io/library/eclipse-temurin:25"
 
     to {
         image = "gcr.io/climatetrace-mcp/climatetrace-mcp-server"
