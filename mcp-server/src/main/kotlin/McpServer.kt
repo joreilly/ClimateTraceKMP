@@ -13,6 +13,7 @@ import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -93,6 +94,10 @@ private fun missing(vararg names: String) = CallToolResult(
     isError = true
 )
 
+// Every tool only fetches data. Without this hint clients must assume a tool may change something, so
+// they ask for confirmation or refuse to run it unattended.
+private val readOnly = ToolAnnotations(readOnlyHint = true)
+
 fun configureMcpServer(): Server {
     val climateTraceRepository = koin.get<ClimateTraceRepository>()
     // Fetching and wording are shared with the in-app agent's tools.
@@ -112,6 +117,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-data-coverage",
+        toolAnnotations = readOnly,
         description = "Which years the Climate TRACE emissions data covers, whether the latest year is still " +
             "in progress, and the data release version. Call this before assuming a year has data."
     ) {
@@ -120,6 +126,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-countries",
+        toolAnnotations = readOnly,
         description = "List every country with its ISO 3166-1 alpha-3 code, which the other tools take as input."
     ) {
         text(climateTraceRepository.fetchCountries().joinToString("\n") { "${it.name}, ${it.id}" })
@@ -127,6 +134,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-emissions",
+        toolAnnotations = readOnly,
         description = "Total emissions for one or more countries in a year, with each country's world rank, " +
             "emissions per person, share of global emissions and change on the previous year.",
         inputSchema = ToolSchema(
@@ -146,6 +154,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-country-asset-emissions",
+        toolAnnotations = readOnly,
         description = "Emissions broken down by sector and subsector (power, transportation, agriculture and so on) " +
             "for one or more countries in a year. Use get-emissions when only the total is needed.",
         inputSchema = ToolSchema(
@@ -165,6 +174,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-monthly-emissions",
+        toolAnnotations = readOnly,
         description = "Month-by-month emissions for one or more countries in a year. Use for questions about " +
             "months, seasons or the year in progress.",
         inputSchema = ToolSchema(
@@ -184,6 +194,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-rankings",
+        toolAnnotations = readOnly,
         description = "The countries with the highest emissions in a year, by total emissions or by emissions per person.",
         inputSchema = ToolSchema(
             properties = buildJsonObject {
@@ -208,6 +219,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-country-sources",
+        toolAnnotations = readOnly,
         description = "The largest individual emission sources in a country (power stations, airports, factories, " +
             "mines and so on) with each one's source id, sector, emissions and location.",
         inputSchema = ToolSchema(
@@ -233,6 +245,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-source-details",
+        toolAnnotations = readOnly,
         description = "Details of one emission source: owners, location, yearly and monthly emissions, activity and " +
             "capacity. Takes a source id from get-country-sources.",
         inputSchema = ToolSchema(
@@ -248,6 +261,7 @@ fun configureMcpServer(): Server {
 
     server.addTool(
         name = "get-population",
+        toolAnnotations = readOnly,
         description = "Get the total population for a country (use a 3 letter ISO code). get-emissions already " +
             "returns emissions per person, so this is only needed for other population questions.",
         inputSchema = ToolSchema(
@@ -308,6 +322,18 @@ fun `run sse mcp server`(port: Int): Unit = runBlocking {
 }
 
 /**
+ * Hosts accepted by the SDK's DNS rebinding protection, which only allows localhost by default and
+ * would otherwise reject every request to the Cloud Run deployment.
+ */
+private val allowedHosts = listOf(
+    "localhost",
+    "127.0.0.1",
+    "[::1]",
+    "climatetrace-mcp-395856438166.europe-west1.run.app",
+    "climatetrace-mcp-vniipwyeca-ew.a.run.app",
+)
+
+/**
  * Launches an MCP (Model Context Protocol) server using the Streamable HTTP transport on the
  * specified port, at the default "/mcp" path.
  *
@@ -316,7 +342,7 @@ fun `run sse mcp server`(port: Int): Unit = runBlocking {
 fun `run streamable http mcp server`(port: Int): Unit = runBlocking {
     val server = configureMcpServer()
     embeddedServer(CIO, host = "0.0.0.0", port = port) {
-        mcpStreamableHttp {
+        mcpStreamableHttp(allowedHosts = allowedHosts) {
             server
         }
     }.start(wait = true)
